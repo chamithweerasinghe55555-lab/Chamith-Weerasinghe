@@ -70,10 +70,45 @@
     });
   }
 
-  // Graceful fallback if an image file is missing
+  // Smart image fallback: if a file is not found, try other common names for the
+  // same picture (2.jpg, 2.JPG, 2.jpeg.jpg, 2.png ...) before giving up.
+  // GitHub Pages is case-sensitive and Windows often hides or changes extensions.
+  function candidates(src) {
+    var m = src.match(/^(.*\/)?([^\/]+?)\.([A-Za-z0-9]+)$/);
+    if (!m) return [];
+    var dir = m[1] || "", base = m[2], ext = m[3];
+    var exts = ["jpeg", "jpg", "JPG", "JPEG", "png", "PNG", "webp"];
+    var list = [];
+    exts.forEach(function (e) { if (e !== ext) list.push(dir + base + "." + e); });
+    list.push(dir + base + "." + ext + ".jpg");
+    list.push(dir + base + "." + ext + ".jpeg");
+    list.push(dir + base + "." + ext.toUpperCase());
+    return list;
+  }
+
+  function handleImageError(el) {
+    var tried = (el.getAttribute("data-tried") || "").split("|").filter(Boolean);
+    var original = el.getAttribute("data-original") || el.getAttribute("src");
+    el.setAttribute("data-original", original);
+    var next = candidates(original).filter(function (c) { return tried.indexOf(c) === -1; })[0];
+    if (next) {
+      tried.push(next);
+      el.setAttribute("data-tried", tried.join("|"));
+      el.src = next;
+    } else {
+      console.warn("[CW Consultants] Image not found: " + original +
+        " – check the file name, extension and folder (statics/images/).");
+      el.classList.add("img-failed");
+      if (el.parentElement) el.parentElement.classList.add("img-missing");
+    }
+  }
+
   document.querySelectorAll("img").forEach(function (el) {
-    el.addEventListener("error", function () {
-      el.style.visibility = "hidden";
-    });
+    el.addEventListener("error", function () { handleImageError(el); });
+    // Handle images that already failed before this script ran
+    if (el.complete && el.naturalWidth === 0 && el.getAttribute("src")) handleImageError(el);
   });
+
+  // Lightbox full-size images use the same fallback
+  if (img) img.addEventListener("error", function () { handleImageError(img); });
 })();
